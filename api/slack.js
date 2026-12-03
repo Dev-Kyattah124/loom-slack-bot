@@ -97,7 +97,8 @@ async function runLoom(link, ev) {
     `*New requests from Bukunmi* (${when})\n\n` +
     `${greeting}\n\n` +
     `Loom: ${link}${permalink ? ` · <${permalink}|Original message>` : ""}\n` +
-    requests;
+    requests +
+    `\n\nProcessed: video ${videoUrl ? ":white_check_mark:" : ":x:"} · transcript ${transcript ? ":white_check_mark:" : ":x:"}`;
 
   await postSlack(RESULT_CHANNEL_ID, text);
 }
