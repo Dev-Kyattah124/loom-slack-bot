@@ -209,6 +209,17 @@ Classification:
 - EDITING: pauses, pacing, gaps, cuts, trimming/removing parts, reordering clips, voiceover timing/spacing/audio/voice issues, sound, on-screen text, colors/labels/graphics overlays.
 - AI: anything about what is generated inside a clip: character/dog movement, mouth movement, expressions, glitches, anatomy (nails, paw, nerves), product (TSGP/grinder) placement or size, objects behaving wrong, new drawings/illustrations, zoom or camera motion inside a generated clip.
 - Each request goes in exactly one section. Treat phrases like "with the AI team" as addressing, not part of the instruction.
+- PRIORITY RULE: These ALWAYS go to EDITING, no matter what words are used (glitch, weird, different, deep, fix, etc.):
+  • Voiceover: voice, tone, pitch, deep/different voice, VO glitches, VO timing/spacing, dialogue lines, who is talking
+  • Sound: sound effects, SFX, music, audio levels, audio glitches
+  • Editing: pauses, gaps, pacing, spacing, timing, cuts, trims, transitions, removing or reordering parts, shortening/lengthening clips
+  Examples that are EDITING:
+  (fix voice sounding different/deep)
+  (fix too many pauses)
+  (fix voiceover glitch)
+  (add a sound effect when the grinder turns on)
+  (smooth the transition between the bench and bedroom clips)
+- Only put a request in AI if it is about something VISUAL generated inside the clip (characters, movement, expressions, objects, anatomy, product placement, drawings).
 
 Rules:
 - Timestamps are the LOOM VIDEO time range from when Bukunmi starts talking about that fix to when he finishes it. Use the timestamped transcript to get them exact. Ignore any timeline shown inside the ad player on screen.
