@@ -334,7 +334,7 @@ function parseTaskDetails(text) {
 }
 
 // Make text safe to use as a Slack link label.
-const linkLabel = (s) => (s || "").replace(/[<>|]/g, "").trim();
+const linkLabel = (s) => (s || "").replace(/[<>|]/g, "").replace(/^[*_~\s]+|[*_~\s]+$/g, "");
 
 async function getPermalink(channel, ts) {
   const r = await fetch(`https://slack.com/api/chat.getPermalink?channel=${channel}&message_ts=${ts}`, {
