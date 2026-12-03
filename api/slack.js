@@ -64,9 +64,20 @@ export default async function handler(req, res) {
 
 // ---------- Main pipeline ----------
 async function processLoom(link, ev) {
+  const started = Date.now();
+  try {
+    await runLoom(link, ev);
+  } finally {
+    console.log(`[loom] processLoom took ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  }
+}
+
+async function runLoom(link, ev) {
   const id = link.match(/loom\.com\/(?:share|embed)\/([a-f0-9]+)/i)[1];
 
   const [videoUrl, transcript] = await Promise.all([getLoomVideoUrl(id), getLoomTranscript(id)]);
+  console.log(`[loom] ${id} videoUrl: ${Boolean(videoUrl)}, transcript length: ${transcript ? transcript.length : 0}`);
+  const inputsLine = `Processed: video ${videoUrl ? "✅" : "❌"} · transcript ${transcript ? "✅" : "❌"}`;
   if (!videoUrl && !transcript) throw new Error("Could not get video or transcript from Loom (is the video public?)");
 
   const requests = await askGemini({ videoUrl, transcript, id });
@@ -81,7 +92,8 @@ async function processLoom(link, ev) {
   const text =
     `*New requests from Bukunmi* (${when})\n` +
     `Loom: ${link}${permalink ? ` · <${permalink}|Original message>` : ""}\n\n` +
-    requests;
+    requests +
+    `\n\n_${inputsLine}_`;
 
   await postSlack(RESULT_CHANNEL_ID, text);
 }
