@@ -17,6 +17,7 @@ const {
   BUKUNMI_USER_ID,
   GEMINI_API_KEY,
   GEMINI_MODEL = "gemini-2.5-flash",
+  AI_CLIPS_GROUP_ID,
 } = process.env;
 
 // ---------- HTTP entry ----------
@@ -77,7 +78,6 @@ async function runLoom(link, ev) {
 
   const [videoUrl, transcript] = await Promise.all([getLoomVideoUrl(id), getLoomTranscript(id)]);
   console.log(`[loom] ${id} videoUrl: ${Boolean(videoUrl)}, transcript length: ${transcript ? transcript.length : 0}`);
-  const inputsLine = `Processed: video ${videoUrl ? "✅" : "❌"} · transcript ${transcript ? "✅" : "❌"}`;
   if (!videoUrl && !transcript) throw new Error("Could not get video or transcript from Loom (is the video public?)");
 
   const requests = await askGemini({ videoUrl, transcript, id });
@@ -89,11 +89,15 @@ async function runLoom(link, ev) {
     timeStyle: "short",
   });
 
+  const greeting = AI_CLIPS_GROUP_ID
+    ? `Hey <!subteam^${AI_CLIPS_GROUP_ID}> Can you please help me revise these clips`
+    : "Hey team Can you please help me revise these clips";
+
   const text =
-    `*New requests from Bukunmi* (${when})\n` +
-    `Loom: ${link}${permalink ? ` · <${permalink}|Original message>` : ""}\n\n` +
-    requests +
-    `\n\n_${inputsLine}_`;
+    `*New requests from Bukunmi* (${when})\n\n` +
+    `${greeting}\n\n` +
+    `Loom: ${link}${permalink ? ` · <${permalink}|Original message>` : ""}\n` +
+    requests;
 
   await postSlack(RESULT_CHANNEL_ID, text);
 }
@@ -137,29 +141,44 @@ async function getLoomTranscript(id) {
     const src = d?.captions_source_url || d?.source_url;
     if (!src) return null;
     const t = await (await fetch(src)).text();
-    // Strip VTT timing lines if present; keep JSON as-is
-    return t
-      .split("\n")
-      .filter((l) => l.trim() && !/^WEBVTT/.test(l) && !/-->/.test(l) && !/^\d+$/.test(l.trim()))
-      .join(" ")
-      .slice(0, 100000);
+    return vttToTimestamped(t).slice(0, 100000);
   } catch {
     return null;
   }
 }
 
-// ---------- Gemini ----------
-const PROMPT = `You are reviewing a Loom video recorded by Bukunmi for our team.
-Watch the video carefully (both what is SAID and what is SHOWN on screen) and use the transcript (if provided) to be accurate.
+// Turn VTT captions into lines like "[0:02] text" (cue start time as M:SS).
+// Anything that isn't VTT cues falls back to plain text.
+function vttToTimestamped(t) {
+  const lines = t.replace(/\r/g, "").split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^\s*(?:(\d+):)?(\d{1,2}):(\d{2})[.,]\d+\s*-->/);
+    if (!m) continue;
+    const secs = Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+    const stamp = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+    const text = [];
+    while (i + 1 < lines.length && lines[i + 1].trim()) text.push(lines[++i].trim());
+    const joined = text.join(" ").replace(/<[^>]+>/g, "").trim();
+    if (joined) out.push(`[${stamp}] ${joined}`);
+  }
+  return out.length ? out.join("\n") : t.trim();
+}
 
-List EVERY request, task, change, or instruction Bukunmi asks for.
+// ---------- Gemini ----------
+const PROMPT = `You are reviewing a Loom video where Bukunmi gives revision notes on an ad video to the AI clips team. Watch the video carefully (what is SAID and what is SHOWN on screen) and use the timestamped transcript for accuracy.
+
+Output ONLY a list of revision requests, one per line, in this exact format:
+M:SS-M:SS (instruction)
+
 Rules:
-- Numbered list, one request per line, plain text.
-- Be specific: include what to change, where (page/section/element shown on screen), and any details (colors, text, numbers, deadlines).
-- If he points at something on screen, describe what it is.
-- Do not add requests he didn't make. No commentary.
-- After the list, add one line: "Summary: <one sentence>".
-- If there are no requests, reply exactly: "No requests found in this video."`;
+- Timestamps are the LOOM VIDEO time range from when Bukunmi starts talking about that fix to when he finishes it. Use the timestamped transcript to get them exact. Ignore any timeline shown inside the ad player on screen.
+- Instruction: short, direct, imperative, like a note to an editor. Examples: (make the grinding head a little bigger), (fix the TSGP position on the nail), (replace number 1 with 2, then put a drawing of a tesla on the road inside the box).
+- Include specific details he says: colors, numbers, positions, what to replace, what to draw.
+- Merge duplicate or overlapping requests about the same moment into one line.
+- Order by timestamp.
+- No intro, no summary, no bullets, no numbering, no extra text.
+- If there are no requests, reply exactly: No revision requests found in this video.`;
 
 async function askGemini({ videoUrl, transcript, id }) {
   const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });

@@ -22,6 +22,7 @@ Google AI Studio → Get API key.
 | `RESULT_CHANNEL_ID` | new results channel |
 | `BUKUNMI_USER_ID` | Bukunmi's member ID |
 | `GEMINI_API_KEY` | your key |
+| `AI_CLIPS_GROUP_ID` | AI clips user group ID (starts with `S`), tagged in each result; optional |
 | `GEMINI_MODEL` | optional, default `gemini-2.5-flash` |
 
 3. Deploy. Your endpoint is `https://<project>.vercel.app/api/slack`.
