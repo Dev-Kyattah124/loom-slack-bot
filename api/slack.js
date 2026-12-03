@@ -93,11 +93,19 @@ async function runLoom(link, ev) {
     ? `Hey <!subteam^${AI_CLIPS_GROUP_ID}> Can you please help me revise these clips`
     : "Hey team Can you please help me revise these clips";
 
+  const sections = parseSections(requests);
+  const blocks = [];
+  if (!sections) {
+    blocks.push(`*Requests*\n${requests}`);
+  } else {
+    if (sections.EDITING.length) blocks.push(`*🎬 For the Editor*\n${sections.EDITING.join("\n")}`);
+    if (sections.AI.length) blocks.push(`*🤖 AI Clips Team*\n${greeting}\n${sections.AI.join("\n")}`);
+  }
+
   const text =
-    `*New requests from Bukunmi* (${when})\n\n` +
-    `${greeting}\n\n` +
-    `Loom: ${link}${permalink ? ` · <${permalink}|Original message>` : ""}\n` +
-    requests +
+    `*New requests from Bukunmi* (${when})\n` +
+    `Loom: ${link}${permalink ? ` · <${permalink}|Original message>` : ""}\n\n` +
+    blocks.join("\n\n") +
     `\n\nProcessed: video ${videoUrl ? ":white_check_mark:" : ":x:"} · transcript ${transcript ? ":white_check_mark:" : ":x:"}`;
 
   await postSlack(RESULT_CHANNEL_ID, text);
@@ -166,19 +174,49 @@ function vttToTimestamped(t) {
   return out.length ? out.join("\n") : t.trim();
 }
 
+// Split Gemini output into [EDITING] / [AI] lines. Returns null if no section headers were found
+// or both sections are empty, so the caller can post the raw output instead.
+function parseSections(raw) {
+  const out = { EDITING: [], AI: [] };
+  let current = null;
+  let sawHeader = false;
+  for (const line of raw.replace(/```[a-z]*/gi, "").split("\n")) {
+    const l = line.trim();
+    if (!l) continue;
+    const h = l.match(/^\**\[?\s*(EDITING|AI)\s*\]?\**:?$/i);
+    if (h) {
+      current = h[1].toUpperCase();
+      sawHeader = true;
+    } else if (current) {
+      out[current].push(l);
+    } else {
+      return null; // text before any header: not the expected format
+    }
+  }
+  return sawHeader && (out.EDITING.length || out.AI.length) ? out : null;
+}
+
 // ---------- Gemini ----------
 const PROMPT = `You are reviewing a Loom video where Bukunmi gives revision notes on an ad video to the AI clips team. Watch the video carefully (what is SAID and what is SHOWN on screen) and use the timestamped transcript for accuracy.
 
-Output ONLY a list of revision requests, one per line, in this exact format:
+Output ONLY the revision requests, split into two sections, in this exact format (omit a section entirely if it has no requests):
+[EDITING]
 M:SS-M:SS (instruction)
+[AI]
+M:SS-M:SS (instruction)
+
+Classification:
+- EDITING: pauses, pacing, gaps, cuts, trimming/removing parts, reordering clips, voiceover timing/spacing/audio/voice issues, sound, on-screen text, colors/labels/graphics overlays.
+- AI: anything about what is generated inside a clip: character/dog movement, mouth movement, expressions, glitches, anatomy (nails, paw, nerves), product (TSGP/grinder) placement or size, objects behaving wrong, new drawings/illustrations, zoom or camera motion inside a generated clip.
+- Each request goes in exactly one section. Treat phrases like "with the AI team" as addressing, not part of the instruction.
 
 Rules:
 - Timestamps are the LOOM VIDEO time range from when Bukunmi starts talking about that fix to when he finishes it. Use the timestamped transcript to get them exact. Ignore any timeline shown inside the ad player on screen.
 - Instruction: short, direct, imperative, like a note to an editor. Examples: (make the grinding head a little bigger), (fix the TSGP position on the nail), (replace number 1 with 2, then put a drawing of a tesla on the road inside the box).
 - Include specific details he says: colors, numbers, positions, what to replace, what to draw.
 - Merge duplicate or overlapping requests about the same moment into one line.
-- Order by timestamp.
-- No intro, no summary, no bullets, no numbering, no extra text.
+- Order by timestamp within each section.
+- No intro, no summary, no bullets, no numbering, no extra text beyond the section headers.
 - If there are no requests, reply exactly: No revision requests found in this video.`;
 
 async function askGemini({ videoUrl, transcript, id }) {
