@@ -98,7 +98,11 @@ async function runLoom(link, ev) {
   if (!sections) {
     blocks.push(`*Requests*\n${requests}`);
   } else {
-    if (sections.EDITING.length) blocks.push(`*🎬 For the Editor*\n${sections.EDITING.join("\n")}`);
+    if (sections.EDITING.length) {
+      const editorId = await getEditorId(ev);
+      const header = editorId ? `*🎬 For the Editor* <@${editorId}>` : "*🎬 For the Editor*";
+      blocks.push(`${header}\n${sections.EDITING.join("\n")}`);
+    }
     if (sections.AI.length) blocks.push(`*🤖 AI Clips Team*\n${greeting}\n${sections.AI.join("\n")}`);
   }
 
@@ -277,6 +281,26 @@ async function slackApi(method, payload) {
 }
 
 const postSlack = (channel, text) => slackApi("chat.postMessage", { channel, text, unfurl_links: false });
+
+// If the Loom was posted as a thread reply, the editor is whoever started the thread.
+async function getEditorId(ev) {
+  if (!ev.thread_ts || ev.thread_ts === ev.ts) return null;
+  let id = ev.parent_user_id;
+  if (!id) {
+    try {
+      const r = await fetch(
+        `https://slack.com/api/conversations.replies?channel=${ev.channel}&ts=${ev.thread_ts}&limit=1`,
+        { headers: { Authorization: `Bearer ${SLACK_BOT_TOKEN}` } }
+      );
+      const j = await r.json();
+      if (!j.ok) console.error("Slack conversations.replies error:", j.error);
+      id = j.ok ? j.messages?.[0]?.user : null;
+    } catch (err) {
+      console.error("Slack conversations.replies failed:", err);
+    }
+  }
+  return id && id !== BUKUNMI_USER_ID ? id : null;
+}
 
 async function getPermalink(channel, ts) {
   const r = await fetch(`https://slack.com/api/chat.getPermalink?channel=${channel}&message_ts=${ts}`, {
