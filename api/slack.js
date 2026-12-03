@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { waitUntil } from "@vercel/functions";
-import { GoogleGenAI, createUserContent, createPartFromUri } from "@google/genai";
+import { GoogleGenAI, ApiError, createUserContent, createPartFromUri } from "@google/genai";
 
 export const config = { api: { bodyParser: false } };
 
@@ -54,13 +54,29 @@ export default async function handler(req, res) {
           try {
             await processLoom(link, ev);
           } catch (err) {
-            console.error(err);
-            await postSlack(RESULT_CHANNEL_ID, `⚠️ Couldn't process Loom: ${link}\nError: ${err.message}`);
+            console.error(`[loom] Failed to process ${link}:`, err);
+            await postSlack(RESULT_CHANNEL_ID, `⚠️ Couldn't process Loom: ${link}\nError: ${shortError(err)}`);
           }
         }
       })()
     );
   }
+}
+
+// Short, Slack-friendly error text. Gemini API errors become "Gemini <code>: <first sentence>".
+function shortError(err) {
+  if (!(err instanceof ApiError)) return String(err?.message || err);
+  let code = err.status;
+  let msg = err.message || "";
+  try {
+    const body = JSON.parse(msg.slice(msg.indexOf("{")));
+    const e = body.error || body;
+    code = e.code || code;
+    msg = e.message || msg;
+  } catch {}
+  let first = (msg.match(/^[\s\S]*?[.!?](?=\s|$)/)?.[0] || msg).replace(/\s+/g, " ").trim();
+  if (first.length > 200) first = first.slice(0, 197) + "...";
+  return `Gemini ${code}: ${first}`;
 }
 
 // ---------- Main pipeline ----------
