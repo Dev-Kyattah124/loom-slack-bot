@@ -270,6 +270,7 @@ async function askGemini({ videoUrl, transcript, id }) {
   const result = await ai.models.generateContent({
     model: GEMINI_MODEL,
     contents: createUserContent(parts),
+    config: { thinkingConfig: { thinkingLevel: process.env.GEMINI_THINKING || "high" } },
   });
 
   if (uploaded) ai.files.delete({ name: uploaded.name }).catch(() => {});

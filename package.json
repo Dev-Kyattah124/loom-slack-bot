@@ -5,7 +5,7 @@
   "type": "module",
   "engines": { "node": ">=20" },
   "dependencies": {
-    "@google/genai": "^1.0.0",
+    "@google/genai": "^1.30.0",
     "@vercel/functions": "^2.0.0"
   }
 }
