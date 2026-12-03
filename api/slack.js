@@ -82,7 +82,8 @@ async function runLoom(link, ev) {
 
   const requests = await askGemini({ videoUrl, transcript, id });
 
-  const permalink = await getPermalink(ev.channel, ev.ts);
+  const [permalink, thread] = await Promise.all([getPermalink(ev.channel, ev.ts), getThreadInfo(ev)]);
+  const task = parseTaskDetails(thread.parentText);
   const when = new Date(Number(ev.ts) * 1000).toLocaleString("en-US", {
     timeZone: "Asia/Manila",
     dateStyle: "medium",
@@ -99,16 +100,22 @@ async function runLoom(link, ev) {
     blocks.push(`*Requests*\n${requests}`);
   } else {
     if (sections.EDITING.length) {
-      const editorId = await getEditorId(ev);
+      const { editorId } = thread;
       const header = editorId ? `*🎬 For the Editor* <@${editorId}>` : "*🎬 For the Editor*";
       blocks.push(`${header}\n${sections.EDITING.join("\n")}`);
     }
     if (sections.AI.length) blocks.push(`*🤖 AI Clips Team*\n${greeting}\n${sections.AI.join("\n")}`);
   }
 
+  const headerLines = [`*New requests from Bukunmi* (${when})`];
+  if (task.title) headerLines.push(task.title);
+  if (task.taskLink) headerLines.push(`Completed Task Link: <${task.taskLink}|Task Link>`);
+  if (task.notionLink) headerLines.push(`Notion Link: <${task.notionLink}|${linkLabel(task.title) || "Notion"}>`);
+  headerLines.push(`Loom: ${link}${permalink ? ` · <${permalink}|Original message>` : ""}`);
+
   const text =
-    `*New requests from Bukunmi* (${when})\n` +
-    `Loom: ${link}${permalink ? ` · <${permalink}|Original message>` : ""}\n\n` +
+    headerLines.join("\n") +
+    "\n\n" +
     blocks.join("\n\n") +
     `\n\nProcessed: video ${videoUrl ? ":white_check_mark:" : ":x:"} · transcript ${transcript ? ":white_check_mark:" : ":x:"}`;
 
@@ -224,6 +231,7 @@ Classification:
   (add a sound effect when the grinder turns on)
   (smooth the transition between the bench and bedroom clips)
 - Only put a request in AI if it is about something VISUAL generated inside the clip (characters, movement, expressions, objects, anatomy, product placement, drawings).
+- Nail cutting, trimming or grinding visuals (how the nail looks, whether it gets shorter, where the tool touches) ALWAYS go to AI, even if the word 'cut' or 'trim' is used.
 
 Rules:
 - Timestamps are the LOOM VIDEO time range from when Bukunmi starts talking about that fix to when he finishes it. Use the timestamped transcript to get them exact. Ignore any timeline shown inside the ad player on screen.
@@ -282,25 +290,51 @@ async function slackApi(method, payload) {
 
 const postSlack = (channel, text) => slackApi("chat.postMessage", { channel, text, unfurl_links: false });
 
-// If the Loom was posted as a thread reply, the editor is whoever started the thread.
-async function getEditorId(ev) {
-  if (!ev.thread_ts || ev.thread_ts === ev.ts) return null;
+// If the Loom was posted as a thread reply, fetch the thread's first message:
+// its author is the editor, and its text holds the task details.
+async function getThreadInfo(ev) {
+  const none = { editorId: null, parentText: "" };
+  if (!ev.thread_ts || ev.thread_ts === ev.ts) return none;
   let id = ev.parent_user_id;
-  if (!id) {
-    try {
-      const r = await fetch(
-        `https://slack.com/api/conversations.replies?channel=${ev.channel}&ts=${ev.thread_ts}&limit=1`,
-        { headers: { Authorization: `Bearer ${SLACK_BOT_TOKEN}` } }
-      );
-      const j = await r.json();
-      if (!j.ok) console.error("Slack conversations.replies error:", j.error);
-      id = j.ok ? j.messages?.[0]?.user : null;
-    } catch (err) {
-      console.error("Slack conversations.replies failed:", err);
-    }
+  let parentText = "";
+  try {
+    const r = await fetch(
+      `https://slack.com/api/conversations.replies?channel=${ev.channel}&ts=${ev.thread_ts}&limit=1`,
+      { headers: { Authorization: `Bearer ${SLACK_BOT_TOKEN}` } }
+    );
+    const j = await r.json();
+    if (!j.ok) console.error("Slack conversations.replies error:", j.error);
+    const parent = j.ok ? j.messages?.[0] : null;
+    id = id || parent?.user;
+    parentText = parent?.text || "";
+  } catch (err) {
+    console.error("Slack conversations.replies failed:", err);
   }
-  return id && id !== BUKUNMI_USER_ID ? id : null;
+  return { editorId: id && id !== BUKUNMI_USER_ID ? id : null, parentText };
 }
+
+// First link in a line of Slack mrkdwn: <url|text>, <url>, or a bare URL.
+function firstLink(line = "") {
+  const m = line.match(/<(https?:\/\/[^|>]+)(?:\|[^>]*)?>/) || line.match(/(https?:\/\/[^\s>|]+)/);
+  return m ? m[1] : null;
+}
+
+// Pull title / Completed Task Link / Notion Link out of the parent thread message.
+function parseTaskDetails(text) {
+  const lines = (text || "").split("\n").map((l) => l.trim());
+  const nonEmpty = lines.filter(Boolean);
+  const out = { title: nonEmpty[0] || null, taskLink: null, notionLink: null };
+  for (let i = 0; i < nonEmpty.length; i++) {
+    const plain = nonEmpty[i].replace(/^[*_~>•\-\s]+/, "");
+    if (!out.notionLink && /^notion link\s*:/i.test(plain)) out.notionLink = firstLink(nonEmpty[i]);
+    if (!out.taskLink && /^completed task link\s*:/i.test(plain))
+      out.taskLink = firstLink(nonEmpty[i]) || firstLink(nonEmpty[i + 1]);
+  }
+  return out;
+}
+
+// Make text safe to use as a Slack link label.
+const linkLabel = (s) => (s || "").replace(/[<>|]/g, "").trim();
 
 async function getPermalink(channel, ts) {
   const r = await fetch(`https://slack.com/api/chat.getPermalink?channel=${channel}&message_ts=${ts}`, {
