@@ -120,7 +120,12 @@ async function runLoom(link, ev) {
       const header = editorId ? `*🎬 For the Editor* <@${editorId}>` : "*🎬 For the Editor*";
       blocks.push(`${header}\n${sections.EDITING.join("\n")}`);
     }
-    if (sections.AI.length) blocks.push(`*🤖 AI Clips Team*\n${greeting}\n${sections.AI.join("\n")}`);
+    if (sections.AI.length) {
+      const supply = thread.editorId
+        ? `:warning: <@${thread.editorId}> Supply the needed Clips and avatar for clips revision ASAP`
+        : ":warning: Editor, supply the needed Clips and avatar for clips revision ASAP";
+      blocks.push(`*🤖 AI Clips Team*\n${greeting}\n${sections.AI.join("\n")}\n\n${supply}`);
+    }
   }
 
   const headerLines = [`*New requests from Bukunmi* (${when})`];
