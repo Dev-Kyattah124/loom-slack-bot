@@ -1,5 +1,6 @@
 // Run the Loom → Gemini review locally, without Slack.
-// Usage: node scripts/review.js <loom-url>     (or: npm run review -- <loom-url>)
+// Usage: node scripts/review.js <loom-url> [--debug]     (or: npm run review -- <loom-url> [--debug])
+// --debug prints each step with timing and raw errors, and stops at the first failing step.
 // Reads GEMINI_API_KEY, GEMINI_MODEL, GEMINI_THINKING from .env (project root, or api/.env).
 
 import fs from "node:fs";
@@ -15,15 +16,25 @@ const { loomIdFromUrl, getLoomVideoUrl, getLoomTranscript, askGemini, parseSecti
   "../lib/review.js"
 );
 
-const link = process.argv[2];
+const args = process.argv.slice(2);
+const debug = args.includes("--debug");
+const link = args.find((a) => !a.startsWith("--"));
 const id = link && loomIdFromUrl(link);
 if (!id) {
-  console.error("Usage: node scripts/review.js <loom-url>\nExample: node scripts/review.js https://www.loom.com/share/abc123");
+  console.error(
+    "Usage: node scripts/review.js <loom-url> [--debug]\nExample: node scripts/review.js https://www.loom.com/share/abc123"
+  );
   process.exit(1);
 }
 if (!process.env.GEMINI_API_KEY) {
   console.error("GEMINI_API_KEY is missing. Copy .env.example to .env and fill it in.");
   process.exit(1);
+}
+
+if (debug) {
+  const { runDebug } = await import("./review-debug.js");
+  await runDebug(id);
+  process.exit();
 }
 
 const started = Date.now();
