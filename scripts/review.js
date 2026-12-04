@@ -11,7 +11,7 @@ const envFile = [path.join(root, ".env"), path.join(root, "api", ".env")].find((
 if (envFile) process.loadEnvFile(envFile);
 
 // Import after .env is loaded (lib/review.js reads env when its functions run, but keep it explicit)
-const { loomIdFromUrl, getLoomVideoUrl, getLoomTranscript, askGemini, parseSections } = await import(
+const { loomIdFromUrl, getLoomVideoUrl, getLoomTranscript, askGemini, parseSections, processedStatus } = await import(
   "../lib/review.js"
 );
 
@@ -37,12 +37,12 @@ try {
   console.log(`  video: ${videoUrl ? "found" : "not found"} · transcript: ${transcript ? `${transcript.length} chars` : "not found"}`);
   if (!videoUrl && !transcript) throw new Error("Could not get video or transcript from Loom (is the video public?)");
 
-  const raw = await askGemini({
+  const { text: raw, videoFailed } = await askGemini({
     videoUrl,
     transcript,
     id,
     onProgress: (stage) =>
-      step({ uploading: "uploading to Gemini...", processing: "waiting for Gemini to process the video...", thinking: "thinking..." }[stage]),
+      step({ uploading: "uploading to Gemini...", processing: "waiting for Gemini to process the video...", "video-failed": "video upload failed, using transcript only...", thinking: "thinking..." }[stage]),
   });
 
   console.log("");
@@ -55,7 +55,7 @@ try {
     if (sections.AI.length) console.log(`🤖 AI Clips Team\n${sections.AI.join("\n")}\n`);
   }
   const secs = ((Date.now() - started) / 1000).toFixed(1);
-  console.log(`Processed: video ${videoUrl ? "✅" : "❌"} · transcript ${transcript ? "✅" : "❌"} · took ${secs}s`);
+  console.log(`Processed: ${processedStatus({ videoUrl, transcript, videoFailed })} · took ${secs}s`);
 } catch (err) {
   console.error(`\n❌ ${err.message || err}`);
   process.exit(1);

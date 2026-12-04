@@ -4,7 +4,7 @@
 import crypto from "node:crypto";
 import { waitUntil } from "@vercel/functions";
 import { ApiError } from "@google/genai";
-import { getLoomVideoUrl, getLoomTranscript, askGemini, parseSections } from "../lib/review.js";
+import { getLoomVideoUrl, getLoomTranscript, askGemini, parseSections, processedStatus } from "../lib/review.js";
 
 export const config = { api: { bodyParser: false } };
 
@@ -93,7 +93,7 @@ async function runLoom(link, ev) {
   console.log(`[loom] ${id} videoUrl: ${Boolean(videoUrl)}, transcript length: ${transcript ? transcript.length : 0}`);
   if (!videoUrl && !transcript) throw new Error("Could not get video or transcript from Loom (is the video public?)");
 
-  const requests = await askGemini({ videoUrl, transcript, id });
+  const { text: requests, videoFailed } = await askGemini({ videoUrl, transcript, id });
 
   const [permalink, thread] = await Promise.all([getPermalink(ev.channel, ev.ts), getThreadInfo(ev)]);
   const task = parseTaskDetails(thread.parentText);
@@ -135,7 +135,7 @@ async function runLoom(link, ev) {
     headerLines.join("\n") +
     "\n\n" +
     blocks.join("\n\n") +
-    `\n\nProcessed: video ${videoUrl ? ":white_check_mark:" : ":x:"} · transcript ${transcript ? ":white_check_mark:" : ":x:"}`;
+    `\n\nProcessed: ${processedStatus({ videoUrl, transcript, videoFailed, yes: ":white_check_mark:", no: ":x:" })}`;
 
   await postSlack(RESULT_CHANNEL_ID, text);
 }
