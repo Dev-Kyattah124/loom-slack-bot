@@ -2,6 +2,7 @@
 // Usage: node scripts/review.js <loom-url> [--debug]     (or: npm run review -- <loom-url> [--debug])
 // --debug prints each step with timing and raw errors, and stops at the first failing step.
 // --repost <slack-thread-link> re-runs the full Slack pipeline for that thread and posts a "(rechecked)" result.
+//   add --dry-run to print the Slack message instead of posting it.
 // Reads GEMINI_API_KEY, GEMINI_MODEL, GEMINI_THINKING from .env (project root, or api/.env).
 
 import fs from "node:fs";
@@ -26,13 +27,13 @@ if (!process.env.GEMINI_API_KEY) {
 
 const repostAt = args.indexOf("--repost");
 if (repostAt !== -1) {
-  const threadLink = args[repostAt + 1];
+  const threadLink = args.find((a) => /slack\.com\/archives\//.test(a)) || args.slice(repostAt + 1).find((a) => !a.startsWith("--"));
   if (!threadLink) {
-    console.error("Usage: node scripts/review.js --repost <slack-thread-link>");
+    console.error("Usage: node scripts/review.js --repost <slack-thread-link> [--dry-run]");
     process.exit(1);
   }
   const { runRepost } = await import("./review-repost.js");
-  process.exit(await runRepost(threadLink));
+  process.exit(await runRepost(threadLink, { dryRun: args.includes("--dry-run") }));
 }
 
 const debug = args.includes("--debug");

@@ -12,8 +12,10 @@ const PROGRESS = {
   thinking: "thinking...",
 };
 
-export async function runRepost(threadLink) {
-  const missing = ["SLACK_BOT_TOKEN", "RESULT_CHANNEL_ID", "BUKUNMI_USER_ID"].filter((k) => !process.env[k]);
+// dryRun: do everything except post; print the Slack message text instead.
+export async function runRepost(threadLink, { dryRun = false } = {}) {
+  const needed = dryRun ? ["SLACK_BOT_TOKEN", "BUKUNMI_USER_ID"] : ["SLACK_BOT_TOKEN", "RESULT_CHANNEL_ID", "BUKUNMI_USER_ID"];
+  const missing = needed.filter((k) => !process.env[k]);
   if (missing.length) {
     console.error(`Missing in .env: ${missing.join(", ")}`);
     return 1;
@@ -24,6 +26,7 @@ export async function runRepost(threadLink) {
     console.error("That doesn't look like a Slack message link (…/archives/<channel>/p<digits>).");
     return 1;
   }
+  if (dryRun) console.log("DRY RUN: nothing will be posted to Slack");
   console.log(`… fetching thread ${thread.channel} ${thread.ts}`);
 
   const j = await getReplies(thread.channel, thread.ts, 200);
@@ -42,13 +45,26 @@ export async function runRepost(threadLink) {
 
   const ev = { ...msg, channel: thread.channel };
   const links = extractLoomLinks(msg.text || "");
-  console.log(`  found ${links.length} Loom link(s) in Bukunmi's message from ${new Date(Number(msg.ts) * 1000).toLocaleString()}`);
+  const msgLink = await getPermalink(ev.channel, msg.ts);
+  const isReply = msg.thread_ts && msg.thread_ts !== msg.ts;
+  console.log(`  picked Bukunmi's message from ${new Date(Number(msg.ts) * 1000).toLocaleString()} (ts ${msg.ts}, ${isReply ? "thread reply" : "thread starter"})`);
+  if (msgLink) console.log(`  message: ${msgLink}`);
+  console.log(`  text: ${(msg.text || "").replace(/\s+/g, " ").slice(0, 160)}`);
+  console.log(`  Loom link(s): ${links.join(", ")}`);
 
   let code = 0;
   for (const link of links) {
     console.log(`\n… processing ${link}`);
     try {
-      const res = await processLoom(link, ev, { rechecked: true, onProgress: (s) => console.log(`… ${PROGRESS[s] || s}`) });
+      const res = await processLoom(link, ev, { rechecked: true, dryRun, onProgress: (s) => console.log(`… ${PROGRESS[s] || s}`) });
+      if (res?.dryRun) {
+        console.log(`  status: ${res.status}`);
+        console.log(`
+----- Slack message (not posted) -----
+${res.text}
+--------------------------------------`);
+        continue;
+      }
       if (!res?.ok) {
         console.error(`❌ Slack chat.postMessage error: ${res?.error}`);
         code = 1;
