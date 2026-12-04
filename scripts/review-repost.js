@@ -4,8 +4,10 @@
 import { processLoom, parseSlackLink, getReplies, getPermalink, extractLoomLinks, shortError } from "../lib/pipeline.js";
 
 const PROGRESS = {
+  waiting: "Loom was just posted, waiting 15s...",
   uploading: "uploading to Gemini...",
   processing: "waiting for Gemini to process the video...",
+  "video-retry": "video step failed, retrying in 20s...",
   "video-failed": "video upload failed, using transcript only...",
   thinking: "thinking...",
 };

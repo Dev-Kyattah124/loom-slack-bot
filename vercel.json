@@ -1,5 +1,7 @@
 {
   "functions": {
-    "api/slack.js": { "maxDuration": 300 }
+    "api/slack.js": {
+      "maxDuration": 800
+    }
   }
 }
