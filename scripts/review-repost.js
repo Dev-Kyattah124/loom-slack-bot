@@ -1,0 +1,64 @@
+// Re-run the Slack bot's pipeline for one thread and post a "(rechecked)" result.
+// Used by: node scripts/review.js --repost <slack-thread-link>
+
+import { processLoom, parseSlackLink, getReplies, getPermalink, extractLoomLinks, shortError } from "../lib/pipeline.js";
+
+const PROGRESS = {
+  uploading: "uploading to Gemini...",
+  processing: "waiting for Gemini to process the video...",
+  "video-failed": "video upload failed, using transcript only...",
+  thinking: "thinking...",
+};
+
+export async function runRepost(threadLink) {
+  const missing = ["SLACK_BOT_TOKEN", "RESULT_CHANNEL_ID", "BUKUNMI_USER_ID"].filter((k) => !process.env[k]);
+  if (missing.length) {
+    console.error(`Missing in .env: ${missing.join(", ")}`);
+    return 1;
+  }
+
+  const thread = parseSlackLink(threadLink);
+  if (!thread) {
+    console.error("That doesn't look like a Slack message link (…/archives/<channel>/p<digits>).");
+    return 1;
+  }
+  console.log(`… fetching thread ${thread.channel} ${thread.ts}`);
+
+  const j = await getReplies(thread.channel, thread.ts, 200);
+  if (!j.ok) {
+    console.error(`Slack conversations.replies error: ${j.error}`);
+    return 1;
+  }
+
+  const msg = [...(j.messages || [])]
+    .reverse()
+    .find((m) => m.user === process.env.BUKUNMI_USER_ID && extractLoomLinks(m.text || "").length);
+  if (!msg) {
+    console.log("No Loom from Bukunmi found in this thread");
+    return 0;
+  }
+
+  const ev = { ...msg, channel: thread.channel };
+  const links = extractLoomLinks(msg.text || "");
+  console.log(`  found ${links.length} Loom link(s) in Bukunmi's message from ${new Date(Number(msg.ts) * 1000).toLocaleString()}`);
+
+  let code = 0;
+  for (const link of links) {
+    console.log(`\n… processing ${link}`);
+    try {
+      const res = await processLoom(link, ev, { rechecked: true, onProgress: (s) => console.log(`… ${PROGRESS[s] || s}`) });
+      if (!res?.ok) {
+        console.error(`❌ Slack chat.postMessage error: ${res?.error}`);
+        code = 1;
+        continue;
+      }
+      const posted = await getPermalink(res.channel, res.ts);
+      console.log(`✅ Posted: ${posted || `${res.channel} ${res.ts}`}`);
+    } catch (err) {
+      console.error(`❌ ${shortError(err)}`);
+      console.error(err);
+      code = 1;
+    }
+  }
+  return code;
+}

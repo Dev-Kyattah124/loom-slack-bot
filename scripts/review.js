@@ -1,6 +1,7 @@
 // Run the Loom → Gemini review locally, without Slack.
 // Usage: node scripts/review.js <loom-url> [--debug]     (or: npm run review -- <loom-url> [--debug])
 // --debug prints each step with timing and raw errors, and stops at the first failing step.
+// --repost <slack-thread-link> re-runs the full Slack pipeline for that thread and posts a "(rechecked)" result.
 // Reads GEMINI_API_KEY, GEMINI_MODEL, GEMINI_THINKING from .env (project root, or api/.env).
 
 import fs from "node:fs";
@@ -17,6 +18,23 @@ const { loomIdFromUrl, getLoomVideoUrl, getLoomTranscript, askGemini, parseSecti
 );
 
 const args = process.argv.slice(2);
+
+if (!process.env.GEMINI_API_KEY) {
+  console.error("GEMINI_API_KEY is missing. Copy .env.example to .env and fill it in.");
+  process.exit(1);
+}
+
+const repostAt = args.indexOf("--repost");
+if (repostAt !== -1) {
+  const threadLink = args[repostAt + 1];
+  if (!threadLink) {
+    console.error("Usage: node scripts/review.js --repost <slack-thread-link>");
+    process.exit(1);
+  }
+  const { runRepost } = await import("./review-repost.js");
+  process.exit(await runRepost(threadLink));
+}
+
 const debug = args.includes("--debug");
 const link = args.find((a) => !a.startsWith("--"));
 const id = link && loomIdFromUrl(link);
@@ -24,10 +42,6 @@ if (!id) {
   console.error(
     "Usage: node scripts/review.js <loom-url> [--debug]\nExample: node scripts/review.js https://www.loom.com/share/abc123"
   );
-  process.exit(1);
-}
-if (!process.env.GEMINI_API_KEY) {
-  console.error("GEMINI_API_KEY is missing. Copy .env.example to .env and fill it in.");
   process.exit(1);
 }
 
