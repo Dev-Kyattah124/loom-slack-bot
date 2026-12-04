@@ -3,7 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "review": "node scripts/review.js"
+  },
   "dependencies": {
     "@google/genai": "^1.30.0",
     "@vercel/functions": "^2.0.0"

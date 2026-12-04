@@ -1,0 +1,62 @@
+// Run the Loom → Gemini review locally, without Slack.
+// Usage: node scripts/review.js <loom-url>     (or: npm run review -- <loom-url>)
+// Reads GEMINI_API_KEY, GEMINI_MODEL, GEMINI_THINKING from .env (project root, or api/.env).
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const envFile = [path.join(root, ".env"), path.join(root, "api", ".env")].find((f) => fs.existsSync(f));
+if (envFile) process.loadEnvFile(envFile);
+
+// Import after .env is loaded (lib/review.js reads env when its functions run, but keep it explicit)
+const { loomIdFromUrl, getLoomVideoUrl, getLoomTranscript, askGemini, parseSections } = await import(
+  "../lib/review.js"
+);
+
+const link = process.argv[2];
+const id = link && loomIdFromUrl(link);
+if (!id) {
+  console.error("Usage: node scripts/review.js <loom-url>\nExample: node scripts/review.js https://www.loom.com/share/abc123");
+  process.exit(1);
+}
+if (!process.env.GEMINI_API_KEY) {
+  console.error("GEMINI_API_KEY is missing. Copy .env.example to .env and fill it in.");
+  process.exit(1);
+}
+
+const started = Date.now();
+const step = (msg) => console.log(`… ${msg}`);
+
+try {
+  console.log(`Loom ${id} · model ${process.env.GEMINI_MODEL || "gemini-2.5-flash"} · thinking ${process.env.GEMINI_THINKING || "high"}`);
+  step("getting video...");
+  step("getting transcript...");
+  const [videoUrl, transcript] = await Promise.all([getLoomVideoUrl(id), getLoomTranscript(id)]);
+  console.log(`  video: ${videoUrl ? "found" : "not found"} · transcript: ${transcript ? `${transcript.length} chars` : "not found"}`);
+  if (!videoUrl && !transcript) throw new Error("Could not get video or transcript from Loom (is the video public?)");
+
+  const raw = await askGemini({
+    videoUrl,
+    transcript,
+    id,
+    onProgress: (stage) =>
+      step({ uploading: "uploading to Gemini...", processing: "waiting for Gemini to process the video...", thinking: "thinking..." }[stage]),
+  });
+
+  console.log("");
+  const sections = parseSections(raw);
+  if (!sections) {
+    console.log("Requests");
+    console.log(raw);
+  } else {
+    if (sections.EDITING.length) console.log(`🎬 For the Editor\n${sections.EDITING.join("\n")}\n`);
+    if (sections.AI.length) console.log(`🤖 AI Clips Team\n${sections.AI.join("\n")}\n`);
+  }
+  const secs = ((Date.now() - started) / 1000).toFixed(1);
+  console.log(`Processed: video ${videoUrl ? "✅" : "❌"} · transcript ${transcript ? "✅" : "❌"} · took ${secs}s`);
+} catch (err) {
+  console.error(`\n❌ ${err.message || err}`);
+  process.exit(1);
+}
