@@ -1,7 +1,7 @@
 // Re-run the Slack bot's pipeline for one thread and post a "(rechecked)" result.
 // Used by: node scripts/review.js --repost <slack-thread-link>
 
-import { processLoom, parseSlackLink, getReplies, getPermalink, extractLoomLinks, shortError } from "../lib/pipeline.js";
+import { processLoom, parseSlackLink, getReplies, getPermalink, extractLoomLinks, shortError, reviewerIds, isReviewer } from "../lib/pipeline.js";
 
 const PROGRESS = {
   waiting: "Loom was just posted, waiting 15s...",
@@ -14,8 +14,9 @@ const PROGRESS = {
 
 // dryRun: do everything except post; print the Slack message text instead.
 export async function runRepost(threadLink, { dryRun = false } = {}) {
-  const needed = dryRun ? ["SLACK_BOT_TOKEN", "BUKUNMI_USER_ID"] : ["SLACK_BOT_TOKEN", "RESULT_CHANNEL_ID", "BUKUNMI_USER_ID"];
+  const needed = dryRun ? ["SLACK_BOT_TOKEN"] : ["SLACK_BOT_TOKEN", "RESULT_CHANNEL_ID"];
   const missing = needed.filter((k) => !process.env[k]);
+  if (!reviewerIds().length) missing.push("REVIEWER_USER_IDS");
   if (missing.length) {
     console.error(`Missing in .env: ${missing.join(", ")}`);
     return 1;
@@ -37,9 +38,9 @@ export async function runRepost(threadLink, { dryRun = false } = {}) {
 
   const msg = [...(j.messages || [])]
     .reverse()
-    .find((m) => m.user === process.env.BUKUNMI_USER_ID && extractLoomLinks(m.text || "").length);
+    .find((m) => isReviewer(m.user) && extractLoomLinks(m.text || "").length);
   if (!msg) {
-    console.log("No Loom from Bukunmi found in this thread");
+    console.log("No Loom from a reviewer found in this thread");
     return 0;
   }
 
@@ -47,7 +48,7 @@ export async function runRepost(threadLink, { dryRun = false } = {}) {
   const links = extractLoomLinks(msg.text || "");
   const msgLink = await getPermalink(ev.channel, msg.ts);
   const isReply = msg.thread_ts && msg.thread_ts !== msg.ts;
-  console.log(`  picked Bukunmi's message from ${new Date(Number(msg.ts) * 1000).toLocaleString()} (ts ${msg.ts}, ${isReply ? "thread reply" : "thread starter"})`);
+  console.log(`  picked reviewer ${msg.user}'s message from ${new Date(Number(msg.ts) * 1000).toLocaleString()} (ts ${msg.ts}, ${isReply ? "thread reply" : "thread starter"})`);
   if (msgLink) console.log(`  message: ${msgLink}`);
   console.log(`  text: ${(msg.text || "").replace(/\s+/g, " ").slice(0, 160)}`);
   console.log(`  Loom link(s): ${links.join(", ")}`);

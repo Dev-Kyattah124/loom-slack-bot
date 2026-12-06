@@ -1,11 +1,11 @@
 # Loom → Gemini → Slack bot
 
-When Bukunmi posts a Loom link in the source channel, the bot downloads the video and transcript, Gemini lists his requests, and the result is posted to the results channel.
+When a reviewer posts a Loom link in the source channel, the bot downloads the video and transcript, Gemini lists their revision requests (split into Editor and AI Clips Team), and the result is posted to the results channel under the reviewer's name.
 
 ## 1. Slack channels
-- Create the results channel (e.g. `#bukunmi-requests`).
+- Create the results channel (e.g. `#revision-requests`).
 - Get each channel's ID: open channel → click name → bottom of "About" tab (starts with `C`).
-- Bukunmi's member ID: his profile → ⋮ → Copy member ID (starts with `U`).
+- Each reviewer's member ID: their profile → ⋮ → Copy member ID (starts with `U`).
 
 ## 2. Gemini key
 Google AI Studio → Get API key.
@@ -18,9 +18,9 @@ Google AI Studio → Get API key.
 |---|---|
 | `SLACK_BOT_TOKEN` | `xoxb-...` (step 4) |
 | `SLACK_SIGNING_SECRET` | from Slack app → Basic Information |
-| `SOURCE_CHANNEL_ID` | channel where Bukunmi posts |
+| `SOURCE_CHANNEL_ID` | channel where reviewers post their Looms |
 | `RESULT_CHANNEL_ID` | new results channel |
-| `BUKUNMI_USER_ID` | Bukunmi's member ID |
+| `REVIEWER_USER_IDS` | reviewers' member IDs, comma-separated (e.g. `U01AAAAAAAA,U02BBBBBBBB`). Older setups with `BUKUNMI_USER_ID` still work if this is not set |
 | `GEMINI_API_KEY` | your key |
 | `AI_CLIPS_GROUP_ID` | AI clips user group ID (starts with `S`), tagged in each result; optional |
 | `GEMINI_MODEL` | optional, default `gemini-2.5-flash` |
@@ -28,16 +28,23 @@ Google AI Studio → Get API key.
 3. Deploy. Your endpoint is `https://<project>.vercel.app/api/slack`.
 
 ## 4. Slack app (api.slack.com/apps → Create New App → From scratch)
-1. **OAuth & Permissions → Bot Token Scopes:** `channels:history`, `chat:write`, `groups:history` (only if the source channel is private).
+1. **OAuth & Permissions → Bot Token Scopes:** `channels:history`, `chat:write`, `users:read` (reviewer names in the header), `groups:history` (only if the source channel is private).
 2. **Install to Workspace** → copy the Bot User OAuth Token (`xoxb-...`) into Vercel → redeploy.
 3. **Event Subscriptions** → On → Request URL: `https://<project>.vercel.app/api/slack` (should show Verified).
    Subscribe to bot events: `message.channels` (+ `message.groups` if private). Save.
 4. In Slack, `/invite @YourBot` in **both** channels.
 
 ## Test
-Have Bukunmi (or temporarily set `BUKUNMI_USER_ID` to your own ID) post a public Loom link in the source channel. Results appear in ~30s–2min depending on video length.
+Have a reviewer (or add your own ID to `REVIEWER_USER_IDS`) post a public Loom link in the source channel. Results appear in ~30s–2min depending on video length.
 
 ## Notes
 - Loom videos must be viewable by link (not workspace-only / password-protected).
 - Video download + transcript use Loom's unofficial web endpoints; if Loom changes them, the bot posts a ⚠️ error in the results channel.
-- Vercel Hobby with Fluid compute allows up to 300s per run — fine for typical Looms (under ~20 min).
+- `vercel.json` sets `maxDuration` to 800s (Vercel Pro with Fluid compute).
+- Adding a reviewer: add their ID to `REVIEWER_USER_IDS` in Vercel and redeploy. If the header shows "Reviewer" instead of a name, the app is missing the `users:read` scope (add it, then reinstall the app).
+
+## Local CLI
+Copy `.env.example` to `.env` and fill it in, then:
+- `npm run review -- <loom-url>`: review a Loom in the terminal (no Slack).
+- `npm run review -- <loom-url> --debug`: step-by-step timing and raw errors.
+- `npm run review -- --repost <slack-thread-link> [--dry-run]`: re-run the bot for a thread's latest reviewer Loom; `--dry-run` prints the message instead of posting.

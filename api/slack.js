@@ -1,9 +1,9 @@
 // Slack → Loom → Gemini → Slack automation
-// Watches SOURCE channel for Loom links from Bukunmi, extracts his requests, posts to RESULT channel.
+// Watches SOURCE channel for Loom links from reviewers, extracts their requests, posts to RESULT channel.
 
 import crypto from "node:crypto";
 import { waitUntil } from "@vercel/functions";
-import { processLoom, postSlack, shortError, extractLoomLinks } from "../lib/pipeline.js";
+import { processLoom, postSlack, shortError, extractLoomLinks, isReviewer } from "../lib/pipeline.js";
 
 export const config = { api: { bodyParser: false } };
 
@@ -11,7 +11,6 @@ const {
   SLACK_SIGNING_SECRET,
   SOURCE_CHANNEL_ID,
   RESULT_CHANNEL_ID,
-  BUKUNMI_USER_ID,
 } = process.env;
 
 // ---------- HTTP entry ----------
@@ -34,7 +33,7 @@ export default async function handler(req, res) {
     ev.type === "message" &&
     !ev.subtype &&
     ev.channel === SOURCE_CHANNEL_ID &&
-    ev.user === BUKUNMI_USER_ID;
+    isReviewer(ev.user);
 
   const links = isTarget ? extractLoomLinks(ev.text || "") : [];
 
