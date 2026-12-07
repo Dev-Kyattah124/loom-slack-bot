@@ -60,10 +60,12 @@ export async function runRepost(threadLink, { dryRun = false } = {}) {
       const res = await processLoom(link, ev, { rechecked: true, dryRun, onProgress: (s) => console.log(`… ${PROGRESS[s] || s}`) });
       if (res?.dryRun) {
         console.log(`  status: ${res.status}`);
-        console.log(`
------ Slack message (not posted) -----
-${res.text}
---------------------------------------`);
+        const n = res.parts.length;
+        if (n > 1) console.log(`  report is long: split into ${n} parts (part 1 in the channel, parts 2-${n} as thread replies)`);
+        res.parts.forEach((part, i) => {
+          const label = n > 1 ? `Slack message part ${i + 1}/${n}${i ? ", thread reply" : ""}` : "Slack message";
+          console.log(`\n----- ${label} (not posted, ${part.length} chars) -----\n${part}\n--------------------------------------`);
+        });
         continue;
       }
       if (!res?.ok) {
@@ -73,6 +75,11 @@ ${res.text}
       }
       const posted = await getPermalink(res.channel, res.ts);
       console.log(`✅ Posted: ${posted || `${res.channel} ${res.ts}`}`);
+      if (res.parts > 1) console.log(`   + ${res.parts - 1} part(s) as thread replies`);
+      if (res.failedReplies) {
+        console.error(`❌ ${res.failedReplies} thread reply part(s) failed to post (see errors above)`);
+        code = 1;
+      }
     } catch (err) {
       console.error(`❌ ${shortError(err)}`);
       console.error(err);
