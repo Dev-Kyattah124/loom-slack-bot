@@ -57,6 +57,7 @@ const PROGRESS = {
   uploading: "uploading to Gemini...",
   processing: "waiting for Gemini to process the video...",
   "video-retry": "video step failed, retrying in 20s...",
+  "transcript-retry": "no transcript yet, waiting 60s and fetching it again...",
   "video-failed": "video upload failed, using transcript only...",
   thinking: "thinking...",
 };
@@ -68,13 +69,13 @@ try {
   console.log(`Loom ${id} · model ${process.env.GEMINI_MODEL || "gemini-2.5-flash"} · thinking ${process.env.GEMINI_THINKING || "high"}`);
   step("getting video...");
   step("getting transcript...");
-  const [videoUrl, transcript] = await Promise.all([getLoomVideoUrl(id), getLoomTranscript(id)]);
-  console.log(`  video: ${videoUrl ? "found" : "not found"} · transcript: ${transcript ? `${transcript.length} chars` : "not found"}`);
-  if (!videoUrl && !transcript) throw new Error("Could not get video or transcript from Loom (is the video public?)");
+  const [videoUrl, firstTranscript] = await Promise.all([getLoomVideoUrl(id), getLoomTranscript(id)]);
+  console.log(`  video: ${videoUrl ? "found" : "not found"} · transcript: ${firstTranscript ? `${firstTranscript.length} chars` : "not found"}`);
+  if (!videoUrl && !firstTranscript) throw new Error("Could not get video or transcript from Loom (is the video public?)");
 
-  const { text: raw, videoFailed, videoError } = await askGemini({
+  const { text: raw, videoFailed, videoError, transcript, transcriptLate } = await askGemini({
     videoUrl,
-    transcript,
+    transcript: firstTranscript,
     id,
     onProgress: (stage) =>
       step(PROGRESS[stage] || stage),
@@ -90,7 +91,7 @@ try {
     if (sections.AI.length) console.log(`🤖 AI Clips Team\n${sections.AI.join("\n")}\n`);
   }
   const secs = ((Date.now() - started) / 1000).toFixed(1);
-  console.log(`Processed: ${processedStatus({ videoUrl, transcript, videoFailed, videoError })} · took ${secs}s`);
+  console.log(`Processed: ${processedStatus({ videoUrl, transcript, videoFailed, videoError, transcriptLate })} · took ${secs}s`);
 } catch (err) {
   console.error(`\n❌ ${err.message || err}`);
   process.exit(1);

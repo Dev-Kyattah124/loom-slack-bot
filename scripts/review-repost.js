@@ -8,6 +8,7 @@ const PROGRESS = {
   uploading: "uploading to Gemini...",
   processing: "waiting for Gemini to process the video...",
   "video-retry": "video step failed, retrying in 20s...",
+  "transcript-retry": "no transcript yet, waiting 60s and fetching it again...",
   "video-failed": "video upload failed, using transcript only...",
   thinking: "thinking...",
 };
