@@ -7,6 +7,10 @@ import { processLoom, postSlack, shortError, extractLoomLinks, isReviewer } from
 
 export const config = { api: { bodyParser: false } };
 
+// Stop the 3-minute video recheck before Vercel kills the function (maxDuration 800s in vercel.json),
+// leaving time to send the admin DM.
+const WORK_BUDGET_MS = 770 * 1000;
+
 const {
   SLACK_SIGNING_SECRET,
   SOURCE_CHANNEL_ID,
@@ -15,6 +19,7 @@ const {
 
 // ---------- HTTP entry ----------
 export default async function handler(req, res) {
+  const deadline = Date.now() + WORK_BUDGET_MS;
   if (req.method !== "POST") return res.status(200).send("Loom bot is running");
 
   const raw = await readRaw(req);
@@ -42,16 +47,17 @@ export default async function handler(req, res) {
 
   if (links.length) {
     waitUntil(
-      (async () => {
-        for (const link of links) {
+      // Side by side, so one Loom waiting for its video recheck doesn't use up another's time
+      Promise.all(
+        links.map(async (link) => {
           try {
-            await processLoom(link, ev);
+            await processLoom(link, ev, { deadline });
           } catch (err) {
             console.error(`[loom] Failed to process ${link}:`, err);
             await postSlack(RESULT_CHANNEL_ID, `⚠️ Couldn't process Loom: ${link}\nError: ${shortError(err)}`);
           }
-        }
-      })()
+        })
+      )
     );
   }
 }

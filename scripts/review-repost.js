@@ -9,6 +9,7 @@ const PROGRESS = {
   processing: "waiting for Gemini to process the video...",
   "video-retry": "video step failed, retrying in 20s...",
   "transcript-retry": "no transcript yet, waiting 60s and fetching it again...",
+  "recheck-wait": "no AI requests in the transcript, but the video failed: retrying the video in 3 minutes...",
   "video-failed": "video upload failed, using transcript only...",
   thinking: "thinking...",
 };
@@ -61,11 +62,17 @@ export async function runRepost(threadLink, { dryRun = false, force = false } = 
     try {
       const res = await processLoom(link, ev, { rechecked: true, dryRun, force, onProgress: (s) => console.log(`… ${PROGRESS[s] || s}`) });
       if (res?.skipped) {
-        console.log("Not posted: no AI requests. Add --force to post it anyway.");
+        if (res.unverified) {
+          console.log(`Not posted: no AI requests in the transcript, but the video couldn't be checked. ${res.dmSent ? "Sent a DM to ADMIN_USER_ID." : "The admin DM was NOT sent (see above)."}`);
+          if (!res.dmSent) code = 1;
+        } else {
+          console.log("Not posted: no AI requests. Add --force to post it anyway.");
+        }
         continue;
       }
       if (res?.dryRun) {
         if (res.wouldSkip) console.log(`WOULD SKIP (no AI requests)\n  ${res.wouldSkip}`);
+        if (res.wouldDm) console.log(`\n----- WOULD DM ADMIN_USER_ID (not sent) -----\n${res.wouldDm}\n--------------------------------------`);
         console.log(`  status: ${res.status}`);
         const n = res.parts.length;
         if (n > 1) console.log(`  report is long: split into ${n} parts (part 1 in the channel, parts 2-${n} as thread replies)`);

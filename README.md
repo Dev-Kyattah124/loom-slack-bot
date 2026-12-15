@@ -23,12 +23,14 @@ Google AI Studio → Get API key.
 | `REVIEWER_USER_IDS` | reviewers' member IDs, comma-separated (e.g. `U01AAAAAAAA,U02BBBBBBBB`). Older setups with `BUKUNMI_USER_ID` still work if this is not set |
 | `GEMINI_API_KEY` | your key |
 | `AI_CLIPS_GROUP_ID` | AI clips user group ID (starts with `S`), tagged in each result; optional |
+| `ADMIN_USER_ID` | member ID (starts with `U`) of the person who gets a DM when a Loom's video couldn't be checked |
 | `GEMINI_MODEL` | optional, default `gemini-2.5-flash` |
 
 3. Deploy. Your endpoint is `https://<project>.vercel.app/api/slack`.
 
 ## 4. Slack app (api.slack.com/apps → Create New App → From scratch)
-1. **OAuth & Permissions → Bot Token Scopes:** `channels:history`, `chat:write`, `users:read` (reviewer names in the header), `groups:history` (only if the source channel is private).
+1. **OAuth & Permissions → Bot Token Scopes:** `channels:history`, `chat:write`, `users:read` (reviewer names in the header), `im:write` (to open the DM to `ADMIN_USER_ID`), `groups:history` (only if the source channel is private).
+   If you add a scope later, click **Reinstall to Workspace** for it to take effect.
 2. **Install to Workspace** → copy the Bot User OAuth Token (`xoxb-...`) into Vercel → redeploy.
 3. **Event Subscriptions** → On → Request URL: `https://<project>.vercel.app/api/slack` (should show Verified).
    Subscribe to bot events: `message.channels` (+ `message.groups` if private). Save.
@@ -49,4 +51,4 @@ Copy `.env.example` to `.env` and fill it in, then:
 - `npm run review -- <loom-url> --debug`: step-by-step timing and raw errors.
 - `npm run review -- --repost <slack-thread-link> [--dry-run] [--force]`: re-run the bot for a thread's latest reviewer Loom; `--dry-run` prints the message instead of posting, `--force` posts even without AI requests.
 
-Results are only posted when there are AI Clips Team requests. Skipped Looms are logged as `[skip]`, or `[skip-unverified]` if the video failed and only the transcript was checked.
+Results are only posted when there are AI Clips Team requests. Other Looms are logged as `[skip]`. If the video failed and the transcript alone shows no AI requests, the bot waits 3 minutes and tries the video once more. If that fails too, it logs `[skip-unverified]` and sends `ADMIN_USER_ID` a DM with the `--repost` command to recheck that thread.
