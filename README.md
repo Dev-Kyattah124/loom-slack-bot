@@ -52,3 +52,5 @@ Copy `.env.example` to `.env` and fill it in, then:
 - `npm run review -- --repost <slack-thread-link> [--dry-run] [--force]`: re-run the bot for a thread's latest reviewer Loom; `--dry-run` prints the message instead of posting, `--force` posts even without AI requests.
 
 Results are only posted when there are AI Clips Team requests. Other Looms are logged as `[skip]`. If the video failed and the transcript alone shows no AI requests, the bot waits 3 minutes and tries the video once more. If that fails too, it logs `[skip-unverified]` and sends `ADMIN_USER_ID` a DM with the `--repost` command to recheck that thread.
+
+- `node scripts/cleanup-no-ai.js [--since YYYY-MM-DD] [--skip-unverified]`: list the bot's past reports with no AI Clips Team section (default since 2026-12-03). It deletes nothing unless you add `--delete`; reports with replies from people are always kept, and `--skip-unverified` leaves out reports whose video failed.
