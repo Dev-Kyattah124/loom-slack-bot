@@ -14,7 +14,8 @@ const PROGRESS = {
 };
 
 // dryRun: do everything except post; print the Slack message text instead.
-export async function runRepost(threadLink, { dryRun = false } = {}) {
+// force: post even if there are no AI Clips Team requests (normally skipped, like the bot).
+export async function runRepost(threadLink, { dryRun = false, force = false } = {}) {
   const needed = dryRun ? ["SLACK_BOT_TOKEN"] : ["SLACK_BOT_TOKEN", "RESULT_CHANNEL_ID"];
   const missing = needed.filter((k) => !process.env[k]);
   if (!reviewerIds().length) missing.push("REVIEWER_USER_IDS");
@@ -58,8 +59,13 @@ export async function runRepost(threadLink, { dryRun = false } = {}) {
   for (const link of links) {
     console.log(`\n… processing ${link}`);
     try {
-      const res = await processLoom(link, ev, { rechecked: true, dryRun, onProgress: (s) => console.log(`… ${PROGRESS[s] || s}`) });
+      const res = await processLoom(link, ev, { rechecked: true, dryRun, force, onProgress: (s) => console.log(`… ${PROGRESS[s] || s}`) });
+      if (res?.skipped) {
+        console.log("Not posted: no AI requests. Add --force to post it anyway.");
+        continue;
+      }
       if (res?.dryRun) {
+        if (res.wouldSkip) console.log(`WOULD SKIP (no AI requests)\n  ${res.wouldSkip}`);
         console.log(`  status: ${res.status}`);
         const n = res.parts.length;
         if (n > 1) console.log(`  report is long: split into ${n} parts (part 1 in the channel, parts 2-${n} as thread replies)`);

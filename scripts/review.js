@@ -3,6 +3,7 @@
 // --debug prints each step with timing and raw errors, and stops at the first failing step.
 // --repost <slack-thread-link> re-runs the full Slack pipeline for that thread and posts a "(rechecked)" result.
 //   add --dry-run to print the Slack message instead of posting it.
+//   add --force to post even when there are no AI Clips Team requests (skipped by default).
 // Reads GEMINI_API_KEY, GEMINI_MODEL, GEMINI_THINKING from .env (project root, or api/.env).
 
 import fs from "node:fs";
@@ -29,11 +30,11 @@ const repostAt = args.indexOf("--repost");
 if (repostAt !== -1) {
   const threadLink = args.find((a) => /slack\.com\/archives\//.test(a)) || args.slice(repostAt + 1).find((a) => !a.startsWith("--"));
   if (!threadLink) {
-    console.error("Usage: node scripts/review.js --repost <slack-thread-link> [--dry-run]");
+    console.error("Usage: node scripts/review.js --repost <slack-thread-link> [--dry-run] [--force]");
     process.exit(1);
   }
   const { runRepost } = await import("./review-repost.js");
-  process.exit(await runRepost(threadLink, { dryRun: args.includes("--dry-run") }));
+  process.exit(await runRepost(threadLink, { dryRun: args.includes("--dry-run"), force: args.includes("--force") }));
 }
 
 const debug = args.includes("--debug");

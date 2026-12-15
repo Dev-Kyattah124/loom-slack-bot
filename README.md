@@ -47,4 +47,6 @@ Have a reviewer (or add your own ID to `REVIEWER_USER_IDS`) post a public Loom l
 Copy `.env.example` to `.env` and fill it in, then:
 - `npm run review -- <loom-url>`: review a Loom in the terminal (no Slack).
 - `npm run review -- <loom-url> --debug`: step-by-step timing and raw errors.
-- `npm run review -- --repost <slack-thread-link> [--dry-run]`: re-run the bot for a thread's latest reviewer Loom; `--dry-run` prints the message instead of posting.
+- `npm run review -- --repost <slack-thread-link> [--dry-run] [--force]`: re-run the bot for a thread's latest reviewer Loom; `--dry-run` prints the message instead of posting, `--force` posts even without AI requests.
+
+Results are only posted when there are AI Clips Team requests. Skipped Looms are logged as `[skip]`, or `[skip-unverified]` if the video failed and only the transcript was checked.
