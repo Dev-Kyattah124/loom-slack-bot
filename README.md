@@ -42,6 +42,7 @@ Have a reviewer (or add your own ID to `REVIEWER_USER_IDS`) post a public Loom l
 ## Notes
 - Loom videos must be viewable by link (not workspace-only / password-protected).
 - Video download + transcript use Loom's unofficial web endpoints; if Loom changes them, the bot posts a ⚠️ error in the results channel.
+- Loom can take hours to make an MP4. Until then it only offers a streaming playlist, so the bot downloads the pieces and joins them with `ffmpeg-static` (bundled through `includeFiles` in `vercel.json`). Logs show `[video] source: mp4`, `raw` or `joined-playlist`.
 - `vercel.json` sets `maxDuration` to 800s (Vercel Pro with Fluid compute).
 - Adding a reviewer: add their ID to `REVIEWER_USER_IDS` in Vercel and redeploy. If the header shows "Reviewer" instead of a name, the app is missing the `users:read` scope (add it, then reinstall the app).
 

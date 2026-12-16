@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { GoogleGenAI, createUserContent, createPartFromUri } from "@google/genai";
 import { getLoomVideoInfo, getLoomTranscript, PROMPT } from "../lib/review.js";
+import { fetchLoomVideo } from "../lib/video.js";
 
 const MB = (n) => (n / 1024 / 1024).toFixed(2);
 const secs = (t) => `${((Date.now() - t) / 1000).toFixed(1)}s`;
@@ -92,17 +93,13 @@ export async function runDebug(id) {
 
     // 3. Download
     t = step("3. Download video");
-    const vr = await fetch(info.url);
-    console.log(`   status: ${vr.status}`);
-    if (!vr.ok) throw new StepFailed(`download returned ${vr.status}`);
-    const buf = Buffer.from(await vr.arrayBuffer());
-    fs.writeFileSync(tmp, buf);
-    console.log(`   wrote ${buf.length} bytes (${MB(buf.length)} MB) · ${secs(t)}`);
+    const video = await fetchLoomVideo({ videoUrl: info.url, id, file: tmp });
+    console.log(`   source: ${video.source} · ${video.mimeType} · ${MB(video.bytes)} MB · ${secs(t)}`);
 
     // 4. Gemini upload + processing
     t = step("4. Gemini upload");
     try {
-      uploaded = await ai.files.upload({ file: tmp, config: { mimeType: "video/mp4" } });
+      uploaded = await ai.files.upload({ file: tmp, config: { mimeType: video.mimeType } });
     } catch (err) {
       await printError(err);
       throw new StepFailed("upload error");

@@ -1,7 +1,8 @@
 {
   "functions": {
     "api/slack.js": {
-      "maxDuration": 800
+      "maxDuration": 800,
+      "includeFiles": "node_modules/ffmpeg-static/**"
     }
   }
 }
