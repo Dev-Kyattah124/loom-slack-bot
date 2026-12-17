@@ -4,7 +4,7 @@
 import { processLoom, parseSlackLink, getReplies, getPermalink, extractLoomLinks, shortError, reviewerIds, isReviewer } from "../lib/pipeline.js";
 
 const PROGRESS = {
-  "media-retry": "Loom has no video or transcript yet, waiting 60s and trying again...",
+  "media-retry": "Loom has no video yet, waiting 60s and trying again...",
   waiting: "Loom was just posted, waiting 15s...",
   uploading: "uploading to Gemini...",
   processing: "waiting for Gemini to process the video...",
