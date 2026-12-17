@@ -15,7 +15,7 @@ const envFile = [path.join(root, ".env"), path.join(root, "api", ".env")].find((
 if (envFile) process.loadEnvFile(envFile);
 
 // Import after .env is loaded (lib/review.js reads env when its functions run, but keep it explicit)
-const { loomIdFromUrl, getLoomVideoUrl, getLoomTranscript, askGemini, parseSections, processedStatus } = await import(
+const { loomIdFromUrl, getLoomMedia, askGemini, parseSections, processedStatus } = await import(
   "../lib/review.js"
 );
 
@@ -54,6 +54,7 @@ if (debug) {
 }
 
 const PROGRESS = {
+  "media-retry": "Loom has no video or transcript yet, waiting 60s and trying again...",
   waiting: "Loom was just posted, waiting 15s...",
   uploading: "uploading to Gemini...",
   processing: "waiting for Gemini to process the video...",
@@ -70,16 +71,15 @@ try {
   console.log(`Loom ${id} · model ${process.env.GEMINI_MODEL || "gemini-2.5-flash"} · thinking ${process.env.GEMINI_THINKING || "high"}`);
   step("getting video...");
   step("getting transcript...");
-  const [videoUrl, firstTranscript] = await Promise.all([getLoomVideoUrl(id), getLoomTranscript(id)]);
+  const onProgress = (stage) => step(PROGRESS[stage] || stage);
+  const { videoUrl, transcript: firstTranscript } = await getLoomMedia(id, { onProgress });
   console.log(`  video: ${videoUrl ? "found" : "not found"} · transcript: ${firstTranscript ? `${firstTranscript.length} chars` : "not found"}`);
-  if (!videoUrl && !firstTranscript) throw new Error("Could not get video or transcript from Loom (is the video public?)");
 
   const { text: raw, videoFailed, videoError, transcript, transcriptLate } = await askGemini({
     videoUrl,
     transcript: firstTranscript,
     id,
-    onProgress: (stage) =>
-      step(PROGRESS[stage] || stage),
+    onProgress,
   });
 
   console.log("");
