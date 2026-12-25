@@ -1,11 +1,13 @@
 // node scripts/review.js --simulate-ignored
-// Runs a fake reviewer message with a Loom link and subtype thread_broadcast through the bot's trigger filter,
+// Runs a fake message from reviewer Danica (else the first reviewer) with a Loom link and subtype thread_broadcast through the bot's trigger filter,
 // then sends the real "[TEST]" alert to the alerts DM (ALERT_USER_IDS, else ADMIN_USER_ID). Nothing is posted to the results channel.
 
-import { classifyMessage, notifyIgnoredLoom, reviewerIds } from "../lib/pipeline.js";
+import { classifyMessage, notifyIgnoredLoom, reviewerIds, getDisplayName } from "../lib/pipeline.js";
 
 export async function runSimulateIgnored() {
-  const reviewer = reviewerIds()[0];
+  const ids = reviewerIds();
+  const names = await Promise.all(ids.map((id) => getDisplayName(id)));
+  const reviewer = ids[names.findIndex((n) => /^danica\b/i.test(n))] || ids[0];
   if (!reviewer) {
     console.error("REVIEWER_USER_IDS is empty: add at least one reviewer to .env");
     return 1;
