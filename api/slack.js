@@ -36,7 +36,7 @@ export default async function handler(req, res) {
   const ev = body.event || {};
   const isTarget =
     ev.type === "message" &&
-    !ev.subtype &&
+    (!ev.subtype || ev.subtype === "file_share") && // a Loom posted with an attached file arrives as file_share
     ev.channel === SOURCE_CHANNEL_ID &&
     isReviewer(ev.user);
 
