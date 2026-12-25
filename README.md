@@ -23,13 +23,14 @@ Google AI Studio → Get API key.
 | `REVIEWER_USER_IDS` | reviewers' member IDs, comma-separated (e.g. `U01AAAAAAAA,U02BBBBBBBB`). Older setups with `BUKUNMI_USER_ID` still work if this is not set |
 | `GEMINI_API_KEY` | your key |
 | `AI_CLIPS_GROUP_ID` | AI clips user group ID (starts with `S`), tagged in each result; optional |
-| `ADMIN_USER_ID` | member ID (starts with `U`) of the person who gets a DM when a Loom's video couldn't be checked or a reviewer's Loom was skipped |
+| `ALERT_USER_IDS` | up to 8 comma-separated member IDs who get the bot's alerts in one group DM (one ID = a normal DM): a Loom that needs a recheck, a reviewer's Loom that was skipped, and ⚠️ processing errors |
+| `ADMIN_USER_ID` | member ID (starts with `U`) that gets the alerts if `ALERT_USER_IDS` isn't set or the group DM fails |
 | `GEMINI_MODEL` | optional, default `gemini-2.5-flash` |
 
 3. Deploy. Your endpoint is `https://<project>.vercel.app/api/slack`.
 
 ## 4. Slack app (api.slack.com/apps → Create New App → From scratch)
-1. **OAuth & Permissions → Bot Token Scopes:** `channels:history`, `chat:write`, `users:read` (reviewer names in the header), `im:write` (to open the DM to `ADMIN_USER_ID`), `groups:history` (only if the source channel is private).
+1. **OAuth & Permissions → Bot Token Scopes:** `channels:history`, `chat:write`, `users:read` (reviewer names in the header), `im:write` (1-on-1 alert DMs), `mpim:write` (the `ALERT_USER_IDS` group DM), `groups:history` (only if the source channel is private).
    If you add a scope later, click **Reinstall to Workspace** for it to take effect.
 2. **Install to Workspace** → copy the Bot User OAuth Token (`xoxb-...`) into Vercel → redeploy.
 3. **Event Subscriptions** → On → Request URL: `https://<project>.vercel.app/api/slack` (should show Verified).
@@ -53,8 +54,10 @@ Copy `.env.example` to `.env` and fill it in, then:
 - `npm run review -- <loom-url> --debug`: step-by-step timing and raw errors.
 - `npm run review -- --repost <slack-thread-link> [--dry-run] [--force]`: re-run the bot for a thread's latest reviewer Loom; `--dry-run` prints the message instead of posting, `--force` posts even without AI requests.
 
-Results are only posted when there are AI Clips Team requests. Other Looms are logged as `[skip]`. If the video failed and the transcript alone shows no AI requests, the bot waits 3 minutes and tries the video once more. If that fails too, it logs `[skip-unverified]` and sends `ADMIN_USER_ID` a DM with the `--repost` command to recheck that thread.
+Results are only posted when there are AI Clips Team requests. Other Looms are logged as `[skip]`. If the video failed and the transcript alone shows no AI requests, the bot waits 3 minutes and tries the video once more. If that fails too, it logs `[skip-unverified]` and sends an alert with the `--repost` command to recheck that thread.
 
-Looms posted with an attached file (`file_share`) are reviewed like normal messages. If a reviewer's Loom arrives in another message type the bot doesn't review (for example `thread_broadcast`, a reply also sent to the channel, or an edit that adds a Loom link), it logs `[ignored-loom]` and DMs `ADMIN_USER_ID` the `--repost` command. Test that DM with `node scripts/review.js --simulate-ignored`.
+Looms posted with an attached file (`file_share`) are reviewed like normal messages. If a reviewer's Loom arrives in another message type the bot doesn't review (for example `thread_broadcast`, a reply also sent to the channel, or an edit that adds a Loom link), it logs `[ignored-loom]` and sends an alert with the `--repost` command. Test it with `node scripts/review.js --simulate-ignored`.
+
+Alerts go to the `ALERT_USER_IDS` group DM, or to `ADMIN_USER_ID` if that isn't set or fails. ⚠️ processing errors go there too, and still to the results channel. Send a test alert with `node scripts/review.js --test-alert`.
 
 - `node scripts/cleanup-no-ai.js [--since YYYY-MM-DD] [--skip-unverified]`: list the bot's past reports with no AI Clips Team section (default since 2026-12-03). It deletes nothing unless you add `--delete`; reports with replies from people are always kept, and `--skip-unverified` leaves out reports whose video failed.

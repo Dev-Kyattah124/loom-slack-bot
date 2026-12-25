@@ -3,12 +3,12 @@
 
 import crypto from "node:crypto";
 import { waitUntil } from "@vercel/functions";
-import { processLoom, postSlack, shortError, classifyMessage, notifyIgnoredLoom } from "../lib/pipeline.js";
+import { processLoom, postSlack, shortError, classifyMessage, notifyIgnoredLoom, sendAlert, getPermalink } from "../lib/pipeline.js";
 
 export const config = { api: { bodyParser: false } };
 
 // Stop the 3-minute video recheck before Vercel kills the function (maxDuration 800s in vercel.json),
-// leaving time to send the admin DM.
+// leaving time to send the alert DM.
 const WORK_BUDGET_MS = 770 * 1000;
 
 const {
@@ -52,7 +52,13 @@ export default async function handler(req, res) {
             await processLoom(link, ev, { deadline });
           } catch (err) {
             console.error(`[loom] Failed to process ${link}:`, err);
-            await postSlack(RESULT_CHANNEL_ID, `⚠️ Couldn't process Loom: ${link}\nError: ${shortError(err)}`);
+            const text = `⚠️ Couldn't process Loom: ${link}\nError: ${shortError(err)}`;
+            // Both: the results channel as before, and the alerts DM with a link to the original message
+            const permalink = await getPermalink(ev.channel, ev.ts).catch(() => null);
+            await Promise.all([
+              postSlack(RESULT_CHANNEL_ID, text),
+              sendAlert(permalink ? `${text}\nOriginal message: <${permalink}|Open in Slack>` : text),
+            ]);
           }
         })
       )

@@ -1,6 +1,6 @@
 // node scripts/review.js --simulate-ignored
 // Runs a fake reviewer message with a Loom link and subtype thread_broadcast through the bot's trigger filter,
-// then sends the real "[TEST]" DM to ADMIN_USER_ID. Nothing is posted to the results channel.
+// then sends the real "[TEST]" alert to the alerts DM (ALERT_USER_IDS, else ADMIN_USER_ID). Nothing is posted to the results channel.
 
 import { classifyMessage, notifyIgnoredLoom, reviewerIds } from "../lib/pipeline.js";
 
@@ -10,8 +10,8 @@ export async function runSimulateIgnored() {
     console.error("REVIEWER_USER_IDS is empty: add at least one reviewer to .env");
     return 1;
   }
-  if (!process.env.ADMIN_USER_ID) {
-    console.error("ADMIN_USER_ID is missing in .env");
+  if (!process.env.ALERT_USER_IDS && !process.env.ADMIN_USER_ID) {
+    console.error("ALERT_USER_IDS and ADMIN_USER_ID are both missing in .env");
     return 1;
   }
   // SOURCE_CHANNEL_ID may only be set in Vercel; a placeholder still runs the same filter code
@@ -36,7 +36,7 @@ export async function runSimulateIgnored() {
   }
 
   const { text, dmSent } = await notifyIgnoredLoom(decision, { test: true });
-  console.log(`\n----- DM to ADMIN_USER_ID -----\n${text}\n-------------------------------`);
+  console.log(`\n----- Alert DM -----\n${text}\n-------------------------------`);
   console.log(dmSent ? "✅ DM sent (nothing posted to the results channel)" : "❌ DM was NOT sent (see the error above)");
   return dmSent ? 0 : 1;
 }
