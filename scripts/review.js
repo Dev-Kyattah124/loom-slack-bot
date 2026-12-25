@@ -1,6 +1,7 @@
 // Run the Loom → Gemini review locally, without Slack.
 // Usage: node scripts/review.js <loom-url> [--debug]     (or: npm run review -- <loom-url> [--debug])
 // --debug prints each step with timing and raw errors, and stops at the first failing step.
+// --simulate-ignored sends ADMIN_USER_ID a [TEST] DM for a fake reviewer Loom in an ignored message type.
 // --repost <slack-thread-link> re-runs the full Slack pipeline for that thread and posts a "(rechecked)" result.
 //   add --dry-run to print the Slack message instead of posting it.
 //   add --force to post even when there are no AI Clips Team requests (skipped by default).
@@ -20,6 +21,11 @@ const { loomIdFromUrl, getLoomMedia, askGemini, parseSections, processedStatus }
 );
 
 const args = process.argv.slice(2);
+
+if (args.includes("--simulate-ignored")) {
+  const { runSimulateIgnored } = await import("./simulate-ignored.js");
+  process.exit(await runSimulateIgnored());
+}
 
 if (!process.env.GEMINI_API_KEY) {
   console.error("GEMINI_API_KEY is missing. Copy .env.example to .env and fill it in.");

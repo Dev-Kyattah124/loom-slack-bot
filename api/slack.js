@@ -3,7 +3,7 @@
 
 import crypto from "node:crypto";
 import { waitUntil } from "@vercel/functions";
-import { processLoom, postSlack, shortError, extractLoomLinks, isReviewer } from "../lib/pipeline.js";
+import { processLoom, postSlack, shortError, classifyMessage, notifyIgnoredLoom } from "../lib/pipeline.js";
 
 export const config = { api: { bodyParser: false } };
 
@@ -34,16 +34,14 @@ export default async function handler(req, res) {
   if (req.headers["x-slack-retry-num"]) return res.status(200).send("ok");
 
   const ev = body.event || {};
-  const isTarget =
-    ev.type === "message" &&
-    (!ev.subtype || ev.subtype === "file_share") && // a Loom posted with an attached file arrives as file_share
-    ev.channel === SOURCE_CHANNEL_ID &&
-    isReviewer(ev.user);
-
-  const links = isTarget ? extractLoomLinks(ev.text || "") : [];
+  const decision = classifyMessage(ev, { sourceChannel: SOURCE_CHANNEL_ID });
+  const links = decision.action === "process" ? decision.links : [];
 
   // Ack Slack immediately (<3s), keep working in background
   res.status(200).send("ok");
+
+  // A reviewer's Loom in a message type the bot doesn't review (thread_broadcast, an edit that added the link, ...)
+  if (decision.action === "ignored") waitUntil(notifyIgnoredLoom(decision).catch((err) => console.error("[ignored-loom] failed:", err)));
 
   if (links.length) {
     waitUntil(
